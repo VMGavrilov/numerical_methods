@@ -1,69 +1,75 @@
-import math
 import numpy as np
-import matplotlib.pyplot as plt
 
-def bisection(f, a, b, eps):
-    c = (a + b) / 2
-    journal = []
-    k = 1
-    while (b - a) / 2 > eps:
-        c = (a + b) / 2
-        journal.append([k, a, b, c, f(c), b - a])
-        if f(a) * f(c) < 0:
-            b = c
-        else:
-            a = c
-        k += 1
-    return c, journal
+def print_matrix(A, b, title=""):
+    if title: print(f"\n{title}")
+    for i in range(len(A)):
+        row = " ".join(f"{A[i][j]:8.3f}" for j in range(len(A)))
+        print(f"[ {row} | {b[i]:8.3f} ]")
 
-print("--- Задача 1 ---")
-def f1(x): return x**3 - 2 * x - 5
+def gauss(A, b, eps=1e-12, pivot=True, verbose=True):
+    A = [row[:] for row in A]
+    b = b[:]
+    n = len(A)
+    swaps = 0
+    
+    if verbose: print_matrix(A, b, "Исходная матрица [A | b]")
+        
+    for k in range(n):
+        if pivot:
+            max_row = max(range(k, n), key=lambda i: abs(A[i][k]))
+            if abs(A[max_row][k]) < eps: 
+                raise ValueError("Матрица вырождена")
+            if max_row != k:
+                A[k], A[max_row] = A[max_row], A[k]
+                b[k], b[max_row] = b[max_row], b[k]
+                swaps += 1
+                if verbose: 
+                    print(f"\nШаг {k+1}: перестановка строк {k+1} и {max_row+1}")
+                    print_matrix(A, b)
+        elif abs(A[k][k]) < eps:
+            raise ValueError("Нулевой ведущий элемент")
 
-print(f"f(2) = {f1(2)}, f(3) = {f1(3)}")
-root1, log1 = bisection(f1, 2, 3, 1e-6)
+        for i in range(k + 1, n):
+            factor = A[i][k] / A[k][k]
+            if abs(factor) < eps: continue
+            for j in range(k, n):
+                A[i][j] -= factor * A[k][j]
+            b[i] -= factor * b[k]
+            if verbose:
+                print(f"R{i+1} = R{i+1} - ({factor:.3f})·R{k+1}")
+                print_matrix(A, b)
 
-print("k | a | b | c | f | b-a")
-for row in log1:
-    print(f"{row[0]} | {row[1]:.6f} | {row[2]:.6f} | {row[3]:.6f} | {row[4]:.2e} | {row[5]:.2e}")
+    x = [0.0] * n
+    if verbose: print("\nОбратный ход:")
+    for i in range(n - 1, -1, -1):
+        s = sum(A[i][j] * x[j] for j in range(i + 1, n))
+        x[i] = (b[i] - s) / A[i][i]
+        if verbose: print(f"x{i+1} = {x[i]:.4f}")
+        
+    return x, swaps
 
-print(f"Корень: {root1:.6f}, |f(x)|: {abs(f1(root1)):.2e}")
-print(f"Итераций: {len(log1)}, теория: {math.ceil(math.log2(1 / 1e-6))}")
+print("="*50)
+print("ЗАДАЧА 1")
+print("="*50)
+A1 = [[1, 2, 3, 4], [2, 3, 4, 1], [3, 4, 1, 2], [4, 1, 2, 3]]
+b1 = [30, 25, 24, 27]
 
-print("\n--- Задача 2 ---")
-def f2(x): return x**3 - 4 * x
+print(f"det(A) = {np.linalg.det(A1):.4f}")
+print(f"cond(A) = {np.linalg.cond(A1):.2e}")
 
-x = np.linspace(-3, 3, 100)
-plt.plot(x, f2(x))
-plt.grid()
-plt.show()
+print("\n--- Без выбора ведущего ---")
+x1, _ = gauss(A1, b1, pivot=False, verbose=False)
+print(f"Решение: {[round(v, 4) for v in x1]}")
 
-intervals = [(-3, -1), (-1, 1), (1, 3)]
-roots = [-2, 0, 2]
+print("\n--- С выбором ведущего ---")
+x2, swaps = gauss(A1, b1, pivot=True, verbose=True)
+print(f"Решение: {[round(v, 4) for v in x2]}, перестановок: {swaps}")
 
-print("Интервал | корень | корень | итераций")
-for i in range(3):
-    a, b = intervals[i]
-    r, log = bisection(f2, a, b, 1e-8)
-    print(f"[{a}, {b}] | {r:.6f} | {roots[i]} | {len(log)}")
+x_np = np.linalg.solve(A1, b1)
+print(f"\nNumPy: {x_np}")
 
-r_all, _ = bisection(f2, -3, 3, 1e-8)
-print(f"Бисекция на [-3, 3]: корень = {r_all:.6f}")
-
-print("\n--- Задача 3 ---")
-def f3(x): return math.exp(x) - 3 * x
-
-print(f"f(0) = {f3(0)}, f(1) = {f3(1):.4f}")
-eps_list = [1e-2, 1e-4, 1e-6, 1e-8, 1e-10]
-iters = []
-
-print("eps | итераций | финальный интервал | f")
-for e in eps_list:
-    r, log = bisection(f3, 0, 1, e)
-    iters.append(len(log))
-    print(f"{e:.0e} | {len(log)} | {log[-1][5]:.2e} | {abs(f3(r)):.2e}")
-
-plt.plot(eps_list, iters, marker='o')
-plt.xscale('log')
-plt.gca().invert_xaxis()
-plt.grid()
-plt.show()
+print("\nСравнение результатов:")
+print(f"{'Метод':<20} | {'Решение':<25} | {'Совпадает с NumPy'}")
+print("-" * 65)
+print(f"{'Без pivoting':<20} | {str([round(v, 4) for v in x1]):<25} | {np.allclose(x1, x_np)}")
+print(f"{'С pivoting':<20} | {str([round(v, 4) for v in x2]):<25} | {np.allclose(x2, x_np)}")
