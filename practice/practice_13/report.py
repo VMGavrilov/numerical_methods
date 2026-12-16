@@ -1,6 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
+
 def forward_diff(y, h):
     res = np.full_like(y, np.nan)
     res[:-1] = (y[1:] - y[:-1]) / h
